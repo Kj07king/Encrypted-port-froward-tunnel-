@@ -14,7 +14,7 @@ import java.util.Base64;
 
 // I create a public class named Tunnel_Code that cannot be extended because I used final.The code acts as the core crypotgraphics part which is shared boht by the client file and server file
 public final class Tunnel_code {
-    // The code specifies the AES in Counter Mode with no padding by using `AES/GCM/NoPadding`, which provides
+    // The code specifies the AES in Counter Mode with no padding by using AES, which provides
     // both confidentiality through encryption and integrity and authenticity through authentication tag)
     static final String CIPHER_ALGO = "AES/GCM/NoPadding";
     //The code sets the nonce size to 12 bytes which is 96 bits. AS this is the recommended size for AES-GCM
@@ -28,22 +28,22 @@ public final class Tunnel_code {
     // This code makes a single shared cryptographic PRNG aclled SecureRandom for generating fresh random nonces
     private static final SecureRandom RANDOM = new SecureRandom();
     // The code holds the symmetric AES key `SecretKey` used by this code instance which works from both encryption and decryption
-    private final Secret_key key;
+    private final secret_key key;
     // Here i created a constructor that receives a SecretKey which is loaded from tunnel.key and stores it in this.key
-    public Tunnel_code(Secret_key key) {
+    public Tunnel_code(secret_key key) {
         // this code allocates the Secret_key parameter to the field this.key
         this.key = key;
     }
 
 
-//The code loads a base64-encoded 16/32-byte key string and declares a public static method `load_key` taking a filesystem Path and throwing IOException on read errors
-     public static Secret_key load_key(Path keyPath) throws IOException {
+//The code loads a base64-encoded 16/32-byte key string and declares a public static method load_key taking a filesystem Path and throwing IOException on read errors
+     public static secret_key load_key(Path keyPath) throws IOException {
         // This line reads all bytes from keyPath into a byte[] array called raw
         byte[] raw = Files.readAllBytes(keyPath);
-        // The code checks if the file itself is already a raw 16-byte (AES-128) or 32-byte (AES-256) key
+        // The code checks if the file itself is already a raw 16 byte (AES 128) or 32 byte (AES 256) key
         if (raw.length == 16 || raw.length == 32) {
             // The code is used to wrap the raw key bytes in  the SecretKeySpec. Which then configures it for the AES algorithm and returns it
-            return new SecretKeySpec(raw, "AES");
+            return new secretKeySpec(raw, "AES");
         } 
          // This code Converts the raw bytes to a UTF-8 string and removes leading whitespace or newlines 
         String trimmed = new String(raw, StandardCharsets.UTF_8).trim();
@@ -55,8 +55,71 @@ public final class Tunnel_code {
             throw new IllegalArgumentException(
                     "Decoded AES key must be 16 or 32 bytes, got " + decoded.length);
         }
-         // The code wraps the valid decoded 16- or 32-byte key in an AES SecretKeySpec  and returns it
-        return new SecretKeySpec(decoded, "AES");
+         // The code wraps the valid decoded 16 or 32 byte key in an AES SecretKeySpec  and returns it
+        return new secretKeySpec(decoded, "AES");
         
     }
+    // The code create a public static method called generateKeyFile that writes a new AES-256 key file to called outPath
+    public static void generateKeyFile(Path outPath) throws IOException {
+        // The code puts a 32 byte array for a 256 bit AES key
+        byte[] keyBytes = new byte[32];
+        // Then the code fills keyBytes with cryptographically strong random bytes using RANDOM
+        RANDOM.nextBytes(keyBytes);
+        //The code encodes the random key bytes as Base64 UTF-8 text and writes the file at outPath
+        Files.write(outPath, Base64.getEncoder().encodeToString(keyBytes).getBytes(StandardCharsets.UTF_8));
+    }
+    //So the code creats a private helper method next_nonce that generates a fresh nonce for a single frame
+    private byte[] next_nonce() {
+        // The code line puts a byte array sized to NONCE_LENGTH
+        byte[] nonce = new byte[NONCE_LENGTH];
+        // The code populates nonce with cryptographically random bytes so each frame uses a unique nonce
+        RANDOM.nextBytes(nonce);
+        return nonce;
+    }
+    // The code puts end_of_stream to send a clean end of stream marker over DataOutputStream (out)
+    public void end_of_stream(DataOutputStream out) throws IOException {
+        // The code writes a 4-byte integer 0 length prefix to signal that no more frames will follow
+        out.writeInt(0);
+        // I used Flushes so the output stream is 0-length look out which is sent over the socket immediately
+        out.flush();
+    }
+    // THe code puts the  encrypted_frame to validate, encrypt, frame, and the send a plaintext cut over (out)
+    public void encrypted_frame(DataOutputStream out, byte[] plaintext, int offset, int length)
+            throws IOException {
+        // The code checks for the length, which should be non negative and within  MAX_PLAINTEXT_FRAME which is 65,536 bytes
+        if (length < 0 || length > MAX_PLAINTEXT_FRAME) {
+            // The code will rejects out of range frame sizes before allocating or encrypting data
+            throw new IllegalArgumentException("Plaintext frame length out of bounds: " + length);
+        }
+        // The code generates a fresh 12-byte nonce for this frame
+        byte[] nonce = nextNonce();
+        // the command begins a try block which handles crypto exceptions during AES-GCM encryption process
+        try {
+            // This obtains a Cipher instance configured for AES/GCM/NoPadding
+            Cipher cipher = Cipher.getInstance(CIPHER_ALGO);
+            // This code initializes the cipher for encryption with the instance key, 128-bit tag size, and  the nonce
+            cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_LENGTH_BITS, nonce));
+            // then the I encrypt lengths bytes of plaintext starting at offset (adding the 16byte GCM tag)
+            byte[] ciphertext = cipher.doFinal(plaintext, offset, length);
+            
+            // This command helps compute the total wire frame length in a 12 byte nonce plus the ciphertext 
+            int wireLen = NONCE_LENGTH + ciphertext.length;
+            // The command writes the 4 byte frame length prefix to the stream
+            out.writeInt(wireLen);
+            // The command writes the 12 byte nonce to the stream
+            out.write(nonce);
+            // THe command writes the encrypted payload and authentication tag to the stream
+            out.write(ciphertext);
+            // The command uses flushes buffered bytes so the complete frame is transmitted promptly
+            out.flush();
+            //The code catches any GeneralSecurityException raised by Cipher
+        } catch (GeneralSecurityException e) {
+            // Then Wraps and rethrows the security failure as an IOException for caller stream handling
+            throw new IOException("Encryption failure", e);
+        }
+    }
+
+
+
+    
 }
