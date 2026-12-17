@@ -118,8 +118,42 @@ public final class Tunnel_code {
             throw new IOException("Encryption failure", e);
         }
     }
-
-
-
-    
+    // The code helps create a public method read_plus_decryptframe reading from DataInputStream and then throw a IOException on I/O when there is a crypto errors
+    public byte[] read_plus_decryptframe(DataInputStream in) throws IOException {
+    // This command helps read the 4 byte big endian frame length prefix from the stream
+        int wireLen = in.readInt();
+    // Then the command checks if wireLen is 0, which should indicate a clean end of stream marker from the peer
+    if (wireLen == 0) {    
+        // The program then returns null a tell the program to not send any more frames that are available on this direction of the stream
+        if (wireLen == 0) {
+            return null;
+        }
+        // The code makes sure that wireLen is at least nonce plus 16 byte GCM tag and no larger than MAX_WIRE_FRAME
+        if (wireLen < NONCE_LENGTH + (TAG_LENGTH_BITS / 8) || wireLen > MAX_WIRE_FRAME) {
+            // This code rejects any malformed or oversized lengths before allocating it to the buffers
+            throw new IOException("Invalid encrypted frame length: " + wireLen);
+        }
+        // The code then allocates a byte array sized for the 12 byte GCM nonce
+        byte[] nonce = new byte[NONCE_LENGTH];
+        // The program is blocked until all NONCE_LENGTH bytes are read which throws EOFException if stream ends early
+        in.readFully(nonce);
+        
+        // The code allocates a buffer for the remaining bytes which then encrypted data plus the 16 byte authentication tag
+        byte[] ciphertext = new byte[wireLen - NONCE_LENGTH];
+        // The program then adds the full ciphertext with tag payload from the input stream
+        in.readFully(ciphertext);
+        // The code then starts a try block for JCA cipher initialization, decryption, and GCM tag verification
+        try {
+            // this code sets a Cipher instance configured for AES
+            Cipher cipher = Cipher.getInstance(CIPHER_ALGO);
+            // Then the code initializes the cipher for decryption with the shared key, 128 bit tag length, and frame
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_LENGTH_BITS, nonce));
+            // the program decrypts ciphertext and verifies the GCM tag then returns plaintext bytes if authentic
+            return cipher.doFinal(ciphertext);
+            //the command catches security and authentication failures with the help of AEADBadTagException on tampering or wrong key
+        } catch (GeneralSecurityException e) {
+            // the code puts the security failure in an IOException with a clear diagnostic message
+            throw new IOException("GCM authentication/decryption failed (wrong key or tampered frame)", e);
+        }
+    }
 }
