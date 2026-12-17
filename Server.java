@@ -172,4 +172,69 @@ public class Server{
                     }
                 }
             });
+          // The code uses a virtual thread reading plaintext from target service to encrypting & framing to client
+            Thread targetToClient = Thread.ofVirtual().start(() -> {
+                // The command uses a reusable 16 KiB read buffer for target service responses
+                byte[] buf = new byte[16384];
+                // This code uses a read from targetIn and writes encrypted frames to tunnelOut
+                try {
+                    // The the code uses the number of bytes read in the current read and call -1 means EOF
+                    int n;
+                    // The command uses the loop while so bytes are available from the target service
+                    while ((n = targetIn.read(buf)) != -1) {
+                        // The code encrypts and sends a frame if at least one byte was read
+                        if (n > 0) {
+                            // Then the code encrypts buf and writes a length-prefixed frame to tunnelOut
+                            txCodec.writeEncryptedFrame(tunnelOut, buf, 0, n);
+                        }
+                    }
+                    // The code sends a zero length end of stream frame after the target closes its output
+                    txCodec.writeEndOfStream(tunnelOut);
+                // The code handles input and ouput errors while reading from the target or writing to the tunnel
+                } catch (IOException e) {
+                    // The code logs relay errors unless the server is shutting down
+                    if (running) {
+                        System.err.println("Target->Client relay error: " + e.getMessage());
+                    }
+                }
+            });
+
+            // The code waits for the client to target forwarding thread to finish
+            clientToTarget.join();
+            // The command waits for the target to client forwarding thread to finish before closing sockets
+            targetToClient.join();
+        // The command catches failures connecting to targetHost:targetPort or closing session sockets
+        } catch (IOException e) {
+            // the code logs the target connection failures unless it shuts down
+            if (running) {
+                System.err.println("Cannot connect to target " + targetHost + ":" + targetPort
+                        + " (" + e.getMessage() + ")");
+            }
+        // the command restores the interrupt flag if thread joining is interrupted
+        } catch (InterruptedException e) {
+            // The code marks the current thread as interrupted
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    // The code prints an error message to System.err and exits the process with code 1
+    private static void fail(String message) {
+        // the code then formats the error message to standard error
+        System.err.println("Error: " + message);
+        // The code terminates the JVM with non zero exit status  1
+        System.exit(1);
+    }
+
+    // The command prints command line usage instructions and default flag values
+    private static void printUsage() {
+        //The code is used to help format output text to standard output
+        System.out.println("""
+                Usage: java TunnelCliServer [options]
+                  --listen-port <port>   Tunnel port to listen on (default: 9000)
+                  --target-host <host>   Destination host to forward to (default: example.com)
+                  --target-port <port>   Destination TCP port (default: 80)
+                  --key-file <path>      Path to AES key file (default: tunnel.key)
+                  --help                 Show this help message
+                """);
+    }
 }
