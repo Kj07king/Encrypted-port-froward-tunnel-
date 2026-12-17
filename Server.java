@@ -71,7 +71,7 @@ public class Server{
             // The code then signals loops and error handlers that shutdown has begun
             running = false;
             // then this code notifies the console that shutdown is in progress
-            System.out.println("\nShutting down TunnelCliServer...");
+            System.out.println("\nShutting down Server...");
             // this code retrieves the active ServerSocket if it is bound
             ServerSocket ss = socketRef.get();
             // This command Closes the listening socket if still open so accept() throws SocketException
@@ -85,4 +85,91 @@ public class Server{
                 }
             }
         }));
+
+      // The code binds a ServerSocket on listenPort using try with resources for automatic cleanup
+        try (ServerSocket tunnelServer = new ServerSocket(listenPort)) {
+            // The code stores the bound socket so the shutdown hook can close it later
+            socketRef.set(tunnelServer);
+            // this code helps log the active listening port, forwarding target, and key file path
+            System.out.println("Server listening on port " + listenPort
+                    + " -> target " + targetHost + ":" + targetPort + " (key: " + keyFile + ")");
+
+            // The command loops accepted incoming tunnel client connections until running becomes false
+            while (running) {
+                // The code manages a single accept() call and dispatches the client session
+                try {
+                    // this code is blocked until a tunnel client connects.
+                    Socket clientSocket = tunnelServer.accept();
+                    // then spawns a virtual thread per connection to relay traffic in handleTunnel
+                    Thread.ofVirtual().start(() -> handleTunnel(clientSocket, targetHost, targetPort, key));
+                // this code catches the SocketException, which includs when Server.close runs on shutdown
+                } catch (SocketException e) {
+                    // This code exits the accept loop cleanly if shutting down or socket is closed
+                    if (!running || tunnelServer.isClosed()) {
+                        break;
+                    }
+                    // This command logs unexpected socket accept errors while still running
+                    System.err.println("Accept error: " + e.getMessage());
+                }
+            }
+        // the code catches listening input and output failures on listenPort
+        } catch (IOException e) {
+            // The command prints an error and exits with status code 1
+            fail("Cannot bind tunnel port " + listenPort + ": " + e.getMessage());
+        }
+
+        // the code prints a final confirmation message once the server exits its main loop
+        System.out.println("Server stopped cleanly.");
+    }
+
+    // the command decrypts frames from a connected tunnel client to the target servic and vice versa
+    private static void handleTunnel(Socket clientSocket, String targetHost, int targetPort, SecretKey key) {
+        // This code is dedicated codec instance for decrypting frames coming from the tunnel client
+        CryptoTunnelCodec rxCodec = new CryptoTunnelCodec(key);
+        // This code is dedicated codec instance for encrypting frames going back to the tunnel client
+        CryptoTunnelCodec txCodec = new CryptoTunnelCodec(key);
+
+        // the code opens the target TCP connection and ensures both clientSocket and targetSocket are close
+        try (clientSocket; Socket targetSocket = new Socket(targetHost, targetPort)) {
+            // The code encrypted input stream from the tunnel client
+            DataInputStream tunnelIn = new DataInputStream(clientSocket.getInputStream());
+            // This code encrypts the output stream back to the tunnel client
+            DataOutputStream tunnelOut = new DataOutputStream(clientSocket.getOutputStream());
+            // the code uses plaintext input stream coming from the destination service
+            InputStream targetIn = targetSocket.getInputStream();
+            // this code does the same thing but for the output stream this time 
+            OutputStream targetOut = targetSocket.getOutputStream();
+
+            // The code forwards the virtual thread to the decrypted tunnel frames from client to target service
+            Thread clientToTarget = Thread.ofVirtual().start(() -> {
+                // The code reads and decrypts frames until end of stream  error
+                try {
+                    // The code contains the decrypted plaintext bytes for one frame
+                    byte[] plain;
+                    // The code Loops while readAndDecryptFrame returns a non null decrypted frame
+                    while ((plain = rxCodec.readAndDecryptFrame(tunnelIn)) != null) {
+                        // The command writes decrypted plaintext bytes to the target socket
+                        targetOut.write(plain);
+                        // This commmand flushes buffered plaintext to the target service 
+                        targetOut.flush();
+                    }
+                    // The code half closes the outbound side to the target once the client finishes sending
+                    targetSocket.shutdownOutput();
+                // The code handles abrupt connection termination while reading from tunnelIn
+                } catch (EOFException e) {
+                    // The code shuts down target output cleanly when the client disconnects mid stream
+                    try {
+                        // The code again half closes the socket output stream to the target
+                        targetSocket.shutdownOutput();
+                    // The code ignores secondary socket errors during cleanup
+                    } catch (IOException ignored) {
+                    }
+                //The command handles stream, framing, AES-GCM authentication and decryption errors
+                } catch (IOException e) {
+                    // the code logs relay errors unless the server is shutting down
+                    if (running) {
+                        System.err.println("Client->Target relay error: " + e.getMessage());
+                    }
+                }
+            });
 }
