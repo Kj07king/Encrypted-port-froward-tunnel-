@@ -87,4 +87,84 @@ public class Client {
                 }
             }
         }));
+        // The code opens the ServerSocket on listenPort inside try with resources for automatic cleanup
+        try (ServerSocket localServer = new ServerSocket(listenPort)) {
+            // The code saves the bound ServerSocket so the shutdown hook can close it
+            socketRef.set(localServer);
+            // The code logs the local listener address, tunnel server destination, and key file
+            System.out.println("TunnelCliClient listening on 127.0.0.1:" + listenPort
+                    + " -> " + serverHost + ":" + serverPort + " (key: " + keyFile + ")");
+
+            // The command loops accepting local client connections while running is true
+            while (running) {
+                // The code accepts one connection and hands it off to a virtual thread
+                try {
+                    // This code blocks until a local client such as curl connects
+                    Socket localSocket = localServer.accept();
+                    // the code starts a virtual thread to relay traffic for this connection in handleConnection
+                    Thread.ofVirtual().start(() -> handleConnection(localSocket, serverHost, serverPort, key));
+                // The code catches SocketException, including when localServer.close() runs during shutdown
+                } catch (SocketException e) {
+                    // The code breaks cleanly out of the accept loop if shutting down or socket is closed
+                    if (!running || localServer.isClosed()) {
+                        break;
+                    }
+                    // The code logs unexpected accept errors while still running
+                    System.err.println("Accept error: " + e.getMessage());
+                }
+            }
+        // The command catches failures binding or listening on listenPort
+        } catch (IOException e) {
+            // the code prints an error and exits with status code 1
+            fail("Cannot bind local port " + listenPort + ": " + e.getMessage());
+        }
+
+        // The code confirms clean shutdown after exiting the accept loop
+        System.out.println("TunnelCliClient stopped cleanly.");
+    }
+
+    // The command relays plaintext from a local client into encrypted tunnel frames and decrypted responses back
+    private static void handleConnection(Socket localSocket, String serverHost, int serverPort, SecretKey key) {
+        // the code uses the codec instance used to encrypt outgoing upstream frames toward the tunnel server
+        CryptoTunnelCodec txCodec = new CryptoTunnelCodec(key);
+        //The code uses codec instance this time to decrypt incoming downstream frames from the tunnel server
+        CryptoTunnelCodec rxCodec = new CryptoTunnelCodec(key);
+
+        // The code connects to the tunnel server and ensures both localSocket and serverSocket close
+        try (localSocket; Socket serverSocket = new Socket(serverHost, serverPort)) {
+            // The command plaintext input stream from the local application
+            InputStream localIn = localSocket.getInputStream();
+            // The code plaintext output stream back to the local application
+            OutputStream localOut = localSocket.getOutputStream();
+            // The code encrypts output stream going to the tunnel server
+            DataOutputStream tunnelOut = new DataOutputStream(serverSocket.getOutputStream());
+            // The command encrypts input stream coming from the tunnel server
+            DataInputStream tunnelIn = new DataInputStream(serverSocket.getInputStream());
+
+            // the code uses a  virtual thread forwarding plaintext local bytes to encrypt frames to tunnel server
+            Thread upstream = Thread.ofVirtual().start(() -> {
+                // this code reusable 16 KiB buffer for reading local client data
+                byte[] buf = new byte[16384];
+                // The code reads local data, encrypts frames, and writes a clean end of stream marker on EOF
+                try {
+                    // The code uses number of bytes read from localIn 
+                    int n;
+                    // The code uses while loop so bytes can be read from the local socket
+                    while ((n = localIn.read(buf)) != -1) {
+                        // The code encrypts and sends a frame when bytes were read
+                        if (n > 0) {
+                            // the code Encrypts buf and writes a length prefixed frame to tunnelOut 
+                            txCodec.writeEncryptedFrame(tunnelOut, buf, 0, n);
+                        }
+                    }
+                    // This code sends a zero length end of stream frame once the local client finishes sending 
+                    txCodec.writeEndOfStream(tunnelOut);
+                // Teh code handles Input and output errors during local reads or tunnel writes
+                } catch (IOException e) {
+                    // The code logs upstream relay errors unless shutting down
+                    if (running) {
+                        System.err.println("Upstream relay error: " + e.getMessage());
+                    }
+                }
+            });
 }
