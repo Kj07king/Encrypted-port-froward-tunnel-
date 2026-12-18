@@ -1,5 +1,5 @@
 import javax.crypto.Cipher;
-import javax.crypto.Securetkey;
+import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.DataInputStream;
@@ -13,7 +13,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 // I create a public class named Tunnel_Code that cannot be extended because I used final.The code acts as the core crypotgraphics part which is shared boht by the client file and server file
-public final class Tunnel_code {
+public final class Tunnel {
     // The code specifies the AES in Counter Mode with no padding by using AES, which provides
     // both confidentiality through encryption and integrity and authenticity through authentication tag)
     static final String CIPHER_ALGO = "AES/GCM/NoPadding";
@@ -28,22 +28,22 @@ public final class Tunnel_code {
     // This code makes a single shared cryptographic PRNG aclled SecureRandom for generating fresh random nonces
     private static final SecureRandom RANDOM = new SecureRandom();
     // The code holds the symmetric AES key `SecretKey` used by this code instance which works from both encryption and decryption
-    private final secret_key key;
+    private final SecretKey key;
     // Here i created a constructor that receives a SecretKey which is loaded from tunnel.key and stores it in this.key
-    public Tunnel_code(secret_key key) {
-        // this code allocates the Secret_key parameter to the field this.key
+    public Tunnel_code(SecretKey key) {
+        // this code allocates the SecretKey parameter to the field this.key
         this.key = key;
     }
 
 
 //The code loads a base64-encoded 16/32-byte key string and declares a public static method load_key taking a filesystem Path and throwing IOException on read errors
-     public static secret_key load_key(Path keyPath) throws IOException {
+     public static SecretKey load_key(Path keyPath) throws IOException {
         // This line reads all bytes from keyPath into a byte[] array called raw
         byte[] raw = Files.readAllBytes(keyPath);
         // The code checks if the file itself is already a raw 16 byte (AES 128) or 32 byte (AES 256) key
         if (raw.length == 16 || raw.length == 32) {
             // The code is used to wrap the raw key bytes in  the SecretKeySpec. Which then configures it for the AES algorithm and returns it
-            return new secretKeySpec(raw, "AES");
+            return new SecretKeySpec(raw, "AES");
         } 
          // This code Converts the raw bytes to a UTF-8 string and removes leading whitespace or newlines 
         String trimmed = new String(raw, StandardCharsets.UTF_8).trim();
@@ -56,7 +56,7 @@ public final class Tunnel_code {
                     "Decoded AES key must be 16 or 32 bytes, got " + decoded.length);
         }
          // The code wraps the valid decoded 16 or 32 byte key in an AES SecretKeySpec  and returns it
-        return new secretKeySpec(decoded, "AES");
+        return new SecretKeySpec(decoded, "AES");
         
     }
     // The code create a public static method called generateKeyFile that writes a new AES-256 key file to called outPath
@@ -68,8 +68,8 @@ public final class Tunnel_code {
         //The code encodes the random key bytes as Base64 UTF-8 text and writes the file at outPath
         Files.write(outPath, Base64.getEncoder().encodeToString(keyBytes).getBytes(StandardCharsets.UTF_8));
     }
-    //So the code creats a private helper method next_nonce that generates a fresh nonce for a single frame
-    private byte[] next_nonce() {
+    //So the code creats a private helper method nextNonce that generates a fresh nonce for a single frame
+    private byte[] nextNonce() {
         // The code line puts a byte array sized to NONCE_LENGTH
         byte[] nonce = new byte[NONCE_LENGTH];
         // The code populates nonce with cryptographically random bytes so each frame uses a unique nonce
@@ -118,8 +118,8 @@ public final class Tunnel_code {
             throw new IOException("Encryption failure", e);
         }
     }
-    // The code helps create a public method read_plus_decryptframe reading from DataInputStream and then throw a IOException on I/O when there is a crypto errors
-    public byte[] read_plus_decryptframe(DataInputStream in) throws IOException {
+    // The code helps create a public method rreadAndDecryptFrame reading from DataInputStream and then throw a IOException on I/O when there is a crypto errors
+    public byte[] readAndDecryptFrame(DataInputStream in) throws IOException {
     // This command helps read the 4 byte big endian frame length prefix from the stream
         int wireLen = in.readInt();
     // Then the command checks if wireLen is 0, which should indicate a clean end of stream marker from the peer
