@@ -125,14 +125,12 @@ public final class Tunnel {
         int wireLen = in.readInt();
         // Then the command checks if wireLen is 0, which should indicate a clean end of stream marker from the peer
         if (wireLen == 0) {    
-        // The program then returns null a tell the program to not send any more frames that are available on this direction of the stream
-        if (wireLen == 0) {
             return null;
         }
         // The code makes sure that wireLen is at least nonce plus 16 byte GCM tag and no larger than MAX_WIRE_FRAME
         if (wireLen < NONCE_LENGTH + (TAG_LENGTH_BITS / 8) || wireLen > MAX_WIRE_FRAME) {
-            // This code rejects any malformed or oversized lengths before allocating it to the buffers
-            throw new IOException("Invalid encrypted frame length: " + wireLen);
+        // This code rejects any malformed or oversized lengths before allocating it to the buffers
+        throw new IOException("Invalid encrypted frame length: " + wireLen);
         }
         // The code then allocates a byte array sized for the 12 byte GCM nonce
         byte[] nonce = new byte[NONCE_LENGTH];
