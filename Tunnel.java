@@ -4,7 +4,7 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
-import java.io.IOEeception;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,7 +12,7 @@ import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;
 
-// I create a public class named Tunnel_Code that cannot be extended because I used final.The code acts as the core crypotgraphics part which is shared boht by the client file and server file
+// I create a public class named Tunnel code that cannot be extended because I used final.The code acts as the core crypotgraphics part which is shared boht by the client file and server file
 public final class Tunnel {
     // The code specifies the AES in Counter Mode with no padding by using AES, which provides
     // both confidentiality through encryption and integrity and authenticity through authentication tag)
@@ -30,14 +30,14 @@ public final class Tunnel {
     // The code holds the symmetric AES key `SecretKey` used by this code instance which works from both encryption and decryption
     private final SecretKey key;
     // Here i created a constructor that receives a SecretKey which is loaded from tunnel.key and stores it in this.key
-    public Tunnel_code(SecretKey key) {
+    public Tunnel(SecretKey key) {
         // this code allocates the SecretKey parameter to the field this.key
         this.key = key;
     }
 
 
-//The code loads a base64-encoded 16/32-byte key string and declares a public static method load_key taking a filesystem Path and throwing IOException on read errors
-     public static SecretKey load_key(Path keyPath) throws IOException {
+//The code loads a base64-encoded 16/32-byte key string and declares a public static method loadKey taking a filesystem Path and throwing IOException on read errors
+     public static SecretKey loadKey(Path keyPath) throws IOException {
         // This line reads all bytes from keyPath into a byte[] array called raw
         byte[] raw = Files.readAllBytes(keyPath);
         // The code checks if the file itself is already a raw 16 byte (AES 128) or 32 byte (AES 256) key
@@ -76,15 +76,15 @@ public final class Tunnel {
         RANDOM.nextBytes(nonce);
         return nonce;
     }
-    // The code puts end_of_stream to send a clean end of stream marker over DataOutputStream (out)
-    public void end_of_stream(DataOutputStream out) throws IOException {
+    // The code puts writeEndOfStream to send a clean end of stream marker over DataOutputStream (out)
+    public void writeEndOfStream(DataOutputStream out) throws IOException {
         // The code writes a 4-byte integer 0 length prefix to signal that no more frames will follow
         out.writeInt(0);
         // I used Flushes so the output stream is 0-length look out which is sent over the socket immediately
         out.flush();
     }
-    // THe code puts the  encrypted_frame to validate, encrypt, frame, and the send a plaintext cut over (out)
-    public void encrypted_frame(DataOutputStream out, byte[] plaintext, int offset, int length)
+    // THe code puts the writeEncryptedFrame to validate, encrypt, frame, and the send a plaintext cut over (out)
+    public void writeEncryptedFrame(DataOutputStream out, byte[] plaintext, int offset, int length)
             throws IOException {
         // The code checks for the length, which should be non negative and within  MAX_PLAINTEXT_FRAME which is 65,536 bytes
         if (length < 0 || length > MAX_PLAINTEXT_FRAME) {
@@ -118,12 +118,13 @@ public final class Tunnel {
             throw new IOException("Encryption failure", e);
         }
     }
+    
     // The code helps create a public method rreadAndDecryptFrame reading from DataInputStream and then throw a IOException on I/O when there is a crypto errors
     public byte[] readAndDecryptFrame(DataInputStream in) throws IOException {
-    // This command helps read the 4 byte big endian frame length prefix from the stream
+        // This command helps read the 4 byte big endian frame length prefix from the stream
         int wireLen = in.readInt();
-    // Then the command checks if wireLen is 0, which should indicate a clean end of stream marker from the peer
-    if (wireLen == 0) {    
+        // Then the command checks if wireLen is 0, which should indicate a clean end of stream marker from the peer
+        if (wireLen == 0) {    
         // The program then returns null a tell the program to not send any more frames that are available on this direction of the stream
         if (wireLen == 0) {
             return null;
