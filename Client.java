@@ -57,7 +57,7 @@ public class Client {
         // The command loads and checks the AES key from disk
         try {
             // The code breaks down the Base64 key file into a SecretKey
-            key = CryptoTunnelCodec.loadKey(keyFile);
+            key = Tunnel.loadKey(keyFile);
         // The command catches file Input and output and  key format ot length errors
         } catch (Exception e) {
             // The code reports the error and exits with status code 1
@@ -73,7 +73,7 @@ public class Client {
             // The code signals worker threads and error handlers that shutdown has started
             running = false;
             // THe code logs shutdown notice to standard output
-            System.out.println("\nShutting down TunnelCliClient...");
+            System.out.println("\nShutting down Client...");
             // The command fetches the bound ServerSocket if present
             ServerSocket ss = socketRef.get();
             // The code closes the server socket if still open to unblock accept()
@@ -92,7 +92,7 @@ public class Client {
             // The code saves the bound ServerSocket so the shutdown hook can close it
             socketRef.set(localServer);
             // The code logs the local listener address, tunnel server destination, and key file
-            System.out.println("TunnelCliClient listening on 127.0.0.1:" + listenPort
+            System.out.println("Client listening on 127.0.0.1:" + listenPort
                     + " -> " + serverHost + ":" + serverPort + " (key: " + keyFile + ")");
 
             // The command loops accepting local client connections while running is true
@@ -120,15 +120,15 @@ public class Client {
         }
 
         // The code confirms clean shutdown after exiting the accept loop
-        System.out.println("TunnelCliClient stopped cleanly.");
+        System.out.println("Client stopped cleanly.");
     }
 
     // The command relays plaintext from a local client into encrypted tunnel frames and decrypted responses back
     private static void handleConnection(Socket localSocket, String serverHost, int serverPort, SecretKey key) {
         // the code uses the codec instance used to encrypt outgoing upstream frames toward the tunnel server
-        CryptoTunnelCodec txCodec = new CryptoTunnelCodec(key);
+        Tunnel txCodec = new Tunnel(key);
         //The code uses codec instance this time to decrypt incoming downstream frames from the tunnel server
-        CryptoTunnelCodec rxCodec = new CryptoTunnelCodec(key);
+        Tunnel rxCodec = new Tunnel(key);
 
         // The code connects to the tunnel server and ensures both localSocket and serverSocket close
         try (localSocket; Socket serverSocket = new Socket(serverHost, serverPort)) {
@@ -281,11 +281,11 @@ public class Client {
         System.exit(1);
     }
 
-    // The code prints CLI usage instructions and default values for TunnelCliClient
+    // The code prints CLI usage instructions and default values for Client
     private static void printUsage() {
         //The code uses outputs format to give a standrd output 
         System.out.println("""
-                Usage: java TunnelCliClient [options]
+                Usage: java Client [options]
                   --listen-port <port>   Local TCP port to listen on (default: 8080)
                   --server-host <host>   Tunnel server host (default: 127.0.0.1)
                   --server-port <port>   Tunnel server TCP port (default: 9000)
