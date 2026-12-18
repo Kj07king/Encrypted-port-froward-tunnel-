@@ -167,4 +167,54 @@ public class Client {
                     }
                 }
             });
+            // THe codeuses the virtual thread reading encrypted frames from tunnel server to decrypted bytes to local client
+            Thread downstream = Thread.ofVirtual().start(() -> {
+                // The code reads and decrypts frames until end of stream error
+              try {
+                    // The code decrypted plaintext bytes for a single received frame
+                    byte[] plain;
+                    // This code uses the loop while to yields decrypted frames for readAndDecryptFrame 
+                    while ((plain = rxCodec.readAndDecryptFrame(tunnelIn)) != null) {
+                        // The code writes decrypted bytes back to the local client socket
+                        localOut.write(plain);
+                        //The command flushes local output so responses arrive without delay
+                        localOut.flush();
+                    }
+                    // The code half closes the outbound socket to the local client once downstream finishes
+                    localSocket.shutdownOutput();
+                // this code handles sudden EOF while reading frames from tunnelIn
+                } catch (EOFException e) {
+                    // this code shuts down output toward the local client on unexpected stream end
+                    try {
+                        // The code half closes localSocket output
+                        localSocket.shutdownOutput();
+                    // the code ignores secondary errors during socket half-close
+                    } catch (IOException ignored) {
+                    }
+                // the command handles stream, framing, or AES-GCM authentication and decryption errors
+                } catch (IOException e) {
+                    // this code logs downstream relay errors unless shutting down
+                    if (running) {
+                        System.err.println("Downstream relay error: " + e.getMessage());
+                    }
+                }
+            });
+
+            // this code waits for the upstream relay thread to complete
+            upstream.join();
+            // the code waits for the downstream relay thread to complete before closing sockets
+            downstream.join();
+        // this code catches failures connecting to the tunnel server or closing sockets
+        } catch (IOException e) {
+            // this code logs connection failures unless shutting down
+            if (running) {
+                System.err.println("Cannot connect to tunnel server " + serverHost + ":" + serverPort
+                        + " (" + e.getMessage() + ")");
+            }
+        // the command restores thread interrupt status if joining is interrupted
+        } catch (InterruptedException e) {
+            // the code marks the current thread as interrupted
+            Thread.currentThread().interrupt();
+        }
+    }
 }
