@@ -217,4 +217,60 @@ public class Client {
             Thread.currentThread().interrupt();
         }
     }
+  // The code parses --name value, --name=value, and boolean --flag arguments into a map
+    static Map<String, String> parseArgs(String[] args) {
+        // The code creates a map storing parsed option means and their values
+        Map<String, String> map = new HashMap<>();
+        // the command iterates through all CLI arguments in order
+        for (int i = 0; i < args.length; i++) {
+            // The command uses current argument token being inspected
+            String arg = args[i];
+            // The code malformed arguments that do not start with `--`
+            if (!arg.startsWith("--")) {
+                // The code prints an error and exits with code 1
+                fail("Unexpected argument: " + arg + " (use --help for usage)");
+            }
+            // The command trips the leading prefix from the argument
+            String body = arg.substring(2);
+            // the code checks whether the argument uses --key=value syntax
+            int eq = body.indexOf('=');
+            // the code handles --key=value by splitting at the first =
+            if (eq >= 0) {
+                // the code stores the option name and value after `=`
+                map.put(body.substring(0, eq), body.substring(eq + 1));
+            // teh code handles --key value when the next token exists and is not another --flag
+            } else if (i + 1 < args.length && !args[i + 1].startsWith("--")) {
+                // the code dvances `i` and stores the next token as the flag's value
+                map.put(body, args[++i]);
+            // the code treats standalone --flag tokens such as --help as true`
+            } else {
+                // the code stores true for flag-only arguments
+                map.put(body, "true");
+            }
+        }
+        // the command returns the populated options map
+        return map;
+    }
+
+    // the code parses and validates a TCP port string for a given CLI flag
+    static int parsePort(String raw, String flagName) {
+        // The code parses and range checks the port number
+        try {
+            // The code trims whitespace and converts the string to an int
+            int port = Integer.parseInt(raw.trim());
+            // The code ensures the port is within the valid TCP port range 1 to 65535
+            if (port < 1 || port > 65535) {
+                // The code reports out of range port and exits with code 1
+                fail(flagName + " must be between 1 and 65535, got " + port);
+            }
+            // the command returns the validated port number
+            return port;
+        // the code catches non integer port strings
+        } catch (NumberFormatException e) {
+            // the commad reports invalid integer syntax and exits with code 1
+            fail("Invalid integer for " + flagName + ": " + raw);
+            // this code is unreachable and  return the required compiler because fail calls System.exit(1)
+            return -1;
+        }
+    }
 }
