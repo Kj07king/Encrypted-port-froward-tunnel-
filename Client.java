@@ -273,4 +273,24 @@ public class Client {
             return -1;
         }
     }
+  //  the code prints an error message to System.err and exits the JVM with exit status 1
+    private static void fail(String message) {
+        // THE code writes the error text to standard error
+        System.err.println("Error: " + message);
+        // the command stops the process with exit code 1
+        System.exit(1);
+    }
+
+    // The code prints CLI usage instructions and default values for TunnelCliClient
+    private static void printUsage() {
+        //The code uses outputs format to give a standrd output 
+        System.out.println("""
+                Usage: java TunnelCliClient [options]
+                  --listen-port <port>   Local TCP port to listen on (default: 8080)
+                  --server-host <host>   Tunnel server host (default: 127.0.0.1)
+                  --server-port <port>   Tunnel server TCP port (default: 9000)
+                  --key-file <path>      Path to AES key file (default: tunnel.key)
+                  --help                 Show this help message
+                """);
+    }
 }
