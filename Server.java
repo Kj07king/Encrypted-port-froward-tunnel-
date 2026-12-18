@@ -29,11 +29,11 @@ public class Server{
             return;
         }
       // The code read listen-port which is by default kept to 9000 and validates it as a TCP port number
-        int listenPort = TunnelCliClient.parsePort(opts.getOrDefault("listen-port", "9000"), "--listen-port");
+        int listenPort = Client.parsePort(opts.getOrDefault("listen-port", "9000"), "--listen-port");
         // This code reads target-host which uses the example.com as default and trims surrounding whitespace
         String targetHost = opts.getOrDefault("target-host", "example.com").trim();
         // this code reads the target-port 80 which is the default and validates it as a TCP port number
-        int targetPort = TunnelCliClient.parsePort(opts.getOrDefault("target-port", "80"), "--target-port");
+        int targetPort = Client.parsePort(opts.getOrDefault("target-port", "80"), "--target-port");
         // THis eads key-file whichs default is the tunnel.key file and trims surrounding whitespace
         String keyPathStr = opts.getOrDefault("key-file", "tunnel.key").trim();
 
@@ -55,7 +55,7 @@ public class Server{
         // The code attempts to load and validate the AES key from disk
         try {
             // The program breaks down the Base64 key bytes into a SecretKey
-            key = CryptoTunnelCodec.loadKey(keyFile);
+            key = .loadKey(keyFile);
         // The command catches the input and output or key file errors during loading
         } catch (Exception e) {
             // The code reports the failure and exits with status code 1
@@ -125,9 +125,9 @@ public class Server{
     // the command decrypts frames from a connected tunnel client to the target servic and vice versa
     private static void handleTunnel(Socket clientSocket, String targetHost, int targetPort, SecretKey key) {
         // This code is dedicated codec instance for decrypting frames coming from the tunnel client
-        CryptoTunnelCodec rxCodec = new CryptoTunnelCodec(key);
+        Tunnel rxCodec = new Tunnel(key);
         // This code is dedicated codec instance for encrypting frames going back to the tunnel client
-        CryptoTunnelCodec txCodec = new CryptoTunnelCodec(key);
+        Tunnel txCodec = new Tunnel(key);
 
         // the code opens the target TCP connection and ensures both clientSocket and targetSocket are close
         try (clientSocket; Socket targetSocket = new Socket(targetHost, targetPort)) {
@@ -229,7 +229,7 @@ public class Server{
     private static void printUsage() {
         //The code is used to help format output text to standard output
         System.out.println("""
-                Usage: java TunnelCliServer [options]
+                Usage: java Server [options]
                   --listen-port <port>   Tunnel port to listen on (default: 9000)
                   --target-host <host>   Destination host to forward to (default: example.com)
                   --target-port <port>   Destination TCP port (default: 80)
