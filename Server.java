@@ -55,7 +55,7 @@ public class Server{
         // The code attempts to load and validate the AES key from disk
         try {
             // The program breaks down the Base64 key bytes into a SecretKey
-            key = .loadKey(keyFile);
+            key = Tunnel.loadKey(keyFile);
         // The command catches the input and output or key file errors during loading
         } catch (Exception e) {
             // The code reports the failure and exits with status code 1
